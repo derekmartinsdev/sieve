@@ -53,7 +53,32 @@ jobs:
 
       - name: Integration tests
         run: |
+          positive_count=0
+          negative_count=0
           for f in tests/transform/pyspark/*.transform.sieve; do
-            ./transpiler "$f" > /dev/null || (echo "FAIL: $f" && exit 1)
+            case "$f" in
+              *23_derived_missing_fields.transform.sieve)
+                if ./transpiler "$f" >/dev/null 2>/tmp/sieve-negative.log; then
+                  echo "FAIL: $f unexpectedly passed"
+                  exit 1
+                fi
+                grep -q "E105" /tmp/sieve-negative.log || (echo "FAIL: $f missing E105" && exit 1)
+                negative_count=$((negative_count + 1))
+                ;;
+              *25_derived_incompatible_strings.transform.sieve)
+                if ./transpiler "$f" >/dev/null 2>/tmp/sieve-warning.log; then
+                  grep -q "W201" /tmp/sieve-warning.log || (echo "FAIL: $f missing W201" && exit 1)
+                else
+                  echo "FAIL: $f unexpectedly errored"
+                  exit 1
+                fi
+                negative_count=$((negative_count + 1))
+                ;;
+              *)
+                ./transpiler "$f" > /dev/null || (echo "FAIL: $f" && exit 1)
+                positive_count=$((positive_count + 1))
+                ;;
+            esac
           done
-          echo "✅  All 20 integration tests passed"
+          echo "✅  ${positive_count} positive integration tests passed"
+          echo "✅  ${negative_count} negative integration test passed"
