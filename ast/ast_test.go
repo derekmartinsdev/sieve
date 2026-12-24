@@ -118,3 +118,27 @@ func TestBinaryExpr(t *testing.T) {
 		t.Error("BinaryExpr fields not set correctly")
 	}
 }
+
+func TestFieldDefPreservesPreTransformAndDerivedOrigin(t *testing.T) {
+	field := &FieldDef{
+		Name:     "total",
+		Source:   "",
+		Alias:    "total",
+		DataType: "decimal(18,2)",
+		ComputedExpr: &BinaryExpr{
+			Left:     "quantity",
+			Operator: "*",
+			Right:    "price",
+		},
+		PreTransforms: []TransformStep{
+			{Type: "cast", Args: []string{"decimal(18,4)"}},
+		},
+	}
+
+	if field.ComputedExpr.Left != "quantity" ||
+		field.ComputedExpr.Right != "price" ||
+		field.DataType != "decimal(18,2)" ||
+		field.PreTransforms[0].Args[0] != "decimal(18,4)" {
+		t.Fatalf("field derivation metadata was not preserved: %+v", field)
+	}
+}

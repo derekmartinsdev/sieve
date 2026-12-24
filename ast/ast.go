@@ -8,6 +8,8 @@ type Node interface {
 
 type Program struct {
 	Statements []Statement
+	SourcePath string
+	SourceText string
 }
 
 func (p *Program) nodeMarker() {}
@@ -69,15 +71,20 @@ type BinaryExpr struct {
 	Left     string
 	Operator string // "*", "+", "-", "/"
 	Right    string
+	Line     int
+	Column   int
 }
 
 type FieldDef struct {
-	Name         string
-	Source       string // e.g. "client.name"
-	Alias        string
-	DataType     string // "string", "bigint", "date(YYYY-MM-DD)", "decimal(18,2)"
-	ComputedExpr *BinaryExpr
-	JsonColumn   string // json column to extract from (e.g. "message", "exploded")
+	Name          string
+	Source        string // e.g. "client.name"
+	Alias         string
+	DataType      string // "string", "bigint", "date(YYYY-MM-DD)", "decimal(18,2)"
+	ComputedExpr  *BinaryExpr
+	JsonColumn    string // json column to extract from (e.g. "message", "exploded")
+	PreTransforms []TransformStep
+	Line          int
+	Column        int
 }
 
 type Join struct {

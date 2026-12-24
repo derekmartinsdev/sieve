@@ -537,3 +537,82 @@ func TestCommaInExtractFieldsNotAliases(t *testing.T) {
 		}
 	}
 }
+
+func TestParseExtractionPreCastsAndDerivedExpression(t *testing.T) {
+	input := `sales
+  from s3 bucket data prefix sales format delta
+  extract
+    json explode message.items array
+      quantity quantity string
+        | cast decimal(18,4)
+      price price string
+        | cast decimal(18,4)
+      quantity * price total decimal(18,2)`
+
+	prog, errs := parse(input)
+	if len(errs) > 0 {
+		t.Fatalf("unexpected errors: %v", errs)
+	}
+
+	fields := prog.Statements[0].(*ast.Section).Extracts[0].Explode.Fields
+	if len(fields) != 3 {
+		t.Fatalf("expected 3 fields, got %d", len(fields))
+	}
+	if len(fields[0].PreTransforms) != 1 ||
+		fields[0].PreTransforms[0].Args[0] != "decimal(18,4)" {
+		t.Fatalf("quantity pre-cast was not preserved: %+v", fields[0].PreTransforms)
+	}
+	computed := fields[2]
+	if computed.ComputedExpr == nil ||
+		computed.ComputedExpr.Left != "quantity" ||
+		computed.ComputedExpr.Right != "price" ||
+		computed.Alias != "total" ||
+		computed.DataType != "decimal(18,2)" {
+		t.Fatalf("derived expression metadata mismatch: %+v", computed)
+	}
+}
+
+func TestParseDerivedExpressionWithChainedAlias(t *testing.T) {
+	input := `sales
+  from s3 bucket data prefix sales format delta
+  extract
+    json select message
+      quantity quantity decimal(18,4)
+      price price decimal(18,4)
+      quantity * price subtotal decimal(18,4)
+      subtotal * price total decimal(18,2)`
+
+	prog, errs := parse(input)
+	if len(errs) > 0 {
+		t.Fatalf("unexpected errors: %v", errs)
+	}
+
+	fields := prog.Statements[0].(*ast.Section).Extracts[0].JsonSelect.Fields
+	if len(fields) != 4 {
+		t.Fatalf("expected 4 fields, got %d", len(fields))
+	}
+	last := fields[3]
+	if last.ComputedExpr == nil ||
+		last.ComputedExpr.Left != "subtotal" ||
+		last.ComputedExpr.Right != "price" ||
+		last.Alias != "total" {
+		t.Fatalf("chained derived expression mismatch: %+v", last)
+	}
+}
+
+func TestParseStandaloneDerivedExpression(t *testing.T) {
+	input := `quantity * price total decimal(18,2)`
+	prog, errs := parse(input)
+	if len(errs) > 0 {
+		t.Fatalf("unexpected parser errors: %v", errs)
+	}
+
+	section := prog.Statements[0].(*ast.Section)
+	field := section.Extracts[0].JsonSelect.Fields[0]
+	if field.ComputedExpr == nil ||
+		field.ComputedExpr.Left != "quantity" ||
+		field.ComputedExpr.Right != "price" ||
+		field.Alias != "total" {
+		t.Fatalf("standalone derived expression mismatch: %+v", field)
+	}
+}

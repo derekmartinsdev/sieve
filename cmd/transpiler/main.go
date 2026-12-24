@@ -11,7 +11,7 @@ import (
 	"github.com/derekmartinsdev/sieve/parser"
 )
 
-const version = "0.1.0"
+const version = "0.1.2"
 
 func main() {
 	var output string
@@ -56,11 +56,23 @@ func main() {
 
 	p := parser.New(string(content))
 	program := p.ParseProgram()
+	program.SourcePath = path
 
 	if errs := p.Errors(); len(errs) > 0 {
 		for _, e := range errs {
 			fmt.Fprintln(os.Stderr, e)
 		}
+		os.Exit(1)
+	}
+
+	hasSemanticError := false
+	for _, diagnostic := range codegen.ValidateProgram(program) {
+		fmt.Fprintln(os.Stderr, diagnostic.String())
+		if diagnostic.Severity == "error" {
+			hasSemanticError = true
+		}
+	}
+	if hasSemanticError {
 		os.Exit(1)
 	}
 

@@ -12,6 +12,7 @@ import (
 type Parser struct {
 	l      *lexer.Lexer
 	errors []string
+	input  string
 
 	curToken  token.Token
 	peekToken token.Token
@@ -21,6 +22,7 @@ func New(input string) *Parser {
 	p := &Parser{
 		l:      lexer.New(input),
 		errors: []string{},
+		input:  input,
 	}
 
 	p.nextToken()
@@ -34,9 +36,18 @@ func (p *Parser) Errors() []string {
 }
 
 func (p *Parser) ParseProgram() *ast.Program {
-	program := &ast.Program{}
+	program := &ast.Program{SourceText: p.input}
 
 	for !p.curTokenIs(token.EOF) {
+		if p.curTokenIs(token.IDENT) && p.peekTokenIs(token.ASTERISK) && p.curToken.Column <= 1 {
+			field := p.parseStandaloneDerivedField()
+			section := &ast.Section{Name: "_derived"}
+			section.Extracts = append(section.Extracts, &ast.Extract{
+				JsonSelect: &ast.JsonSelect{Fields: []*ast.FieldDef{field}},
+			})
+			program.Statements = append(program.Statements, section)
+			continue
+		}
 		if p.curTokenIs(token.IDENT) && p.curToken.Column <= 1 {
 			section := p.parseSection()
 			if section != nil {

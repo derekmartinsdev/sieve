@@ -9,6 +9,12 @@ import (
 )
 
 func Generate(w io.Writer, prog *ast.Program) error {
+	for _, diagnostic := range ValidateProgram(prog) {
+		if diagnostic.Severity == "error" {
+			return fmt.Errorf("%s", diagnostic.String())
+		}
+	}
+
 	_, err := fmt.Fprint(w, "from pyspark.sql import SparkSession\n")
 	if err != nil {
 		return err
@@ -65,7 +71,7 @@ func generateSection(w io.Writer, sec *ast.Section) error {
 			col, jsonPath := splitExplodePath(ext.Explode.Path)
 			explodeCol = "exploded"
 			jsonCol = explodeCol
-			schemaType := schemaFromAs(ext.Explode.As)
+			schemaType := schemaForFields(ext.Explode.Fields)
 			if isDerived {
 				_, err := fmt.Fprintf(w, "%s = %s.withColumn(%q, F.explode(F.from_json(F.col(%q), %q))).select(%q)\n",
 					varName, varName, explodeCol, col, schemaType, explodeCol+".*")
@@ -73,7 +79,7 @@ func generateSection(w io.Writer, sec *ast.Section) error {
 					return err
 				}
 			} else {
-				_, err := fmt.Fprintf(w, "%s = %s.withColumn(%q, F.explode(F.from_json(F.get_json_object(F.col(%q), %q), %q))).select(%q)\n",
+				_, err := fmt.Fprintf(w, "%s = %s.withColumn(%q, F.explode(F.from_json(F.get_json_object(F.col(%q), %q), %q))).select(\"*\", %q)\n",
 					varName, varName, explodeCol, col, jsonPath, schemaType, explodeCol+".*")
 				if err != nil {
 					return err
@@ -94,7 +100,7 @@ func generateSection(w io.Writer, sec *ast.Section) error {
 			}
 			explodeCol = "exploded"
 			jsonCol = explodeCol
-			schemaType := schemaFromAs(ext.JsonExtract.As)
+			schemaType := schemaForFields(ext.JsonExtract.Fields)
 			if isDerived {
 				_, err := fmt.Fprintf(w, "%s = %s.withColumn(%q, F.explode(F.from_json(F.col(%q), %q))).select(%q)\n",
 					varName, varName, explodeCol, col, schemaType, explodeCol+".*")
@@ -132,6 +138,11 @@ func generateSection(w io.Writer, sec *ast.Section) error {
 					if err != nil {
 						return err
 					}
+				} else if explodeCol != "" && f.JsonColumn == "exploded" {
+					_, err := fmt.Fprintf(w, "    %s%s\n", buildDerivedFieldExpr(f), comma)
+					if err != nil {
+						return err
+					}
 				} else {
 					_, err := fmt.Fprintf(w, "    %s%s\n", buildJsonFieldExpr(f, jsonCol), comma)
 					if err != nil {
@@ -158,6 +169,12 @@ func generateSection(w io.Writer, sec *ast.Section) error {
 			if err := emitComputedColumn(w, varName, f, nameMap); err != nil {
 				return err
 			}
+			alias := f.Alias
+			if alias == "" {
+				alias = f.Name
+			}
+			nameMap[f.Name] = alias
+			nameMap[alias] = alias
 		}
 	}
 

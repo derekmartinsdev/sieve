@@ -110,15 +110,18 @@ func (p *Parser) parseExtractFields(jsonCol string) []*ast.FieldDef {
 		}
 		if p.curTokenIs(token.IDENT) {
 			sourceLine := p.curToken.Line
+			sourceColumn := p.curToken.Column
 			source := p.parseDottedPath()
 
 			computedExpr := (*ast.BinaryExpr)(nil)
 			if p.curTokenIs(token.ASTERISK) {
 				left := source
 				p.nextToken()
-				right := p.curToken.Literal
-				p.nextToken()
-				computedExpr = &ast.BinaryExpr{Left: left, Operator: "*", Right: right}
+				right := p.parseDottedPath()
+				computedExpr = &ast.BinaryExpr{
+					Left: left, Operator: "*", Right: right,
+					Line: sourceLine, Column: sourceColumn,
+				}
 				source = ""
 			}
 
@@ -133,6 +136,22 @@ func (p *Parser) parseExtractFields(jsonCol string) []*ast.FieldDef {
 				dataType = p.parseDataType()
 			}
 
+			preTransforms := []ast.TransformStep{}
+			for p.curTokenIs(token.PIPE) {
+				p.nextToken()
+				if p.curTokenIs(token.CAST) {
+					p.nextToken()
+					if p.isTypeKeyword(p.curToken.Type) {
+						preTransforms = append(preTransforms, ast.TransformStep{
+							Type: "cast",
+							Args: []string{p.parseDataType()},
+						})
+						continue
+					}
+				}
+				break
+			}
+
 			name := alias
 			if name == "" {
 				parts := strings.Split(source, ".")
@@ -140,12 +159,15 @@ func (p *Parser) parseExtractFields(jsonCol string) []*ast.FieldDef {
 			}
 
 			fields = append(fields, &ast.FieldDef{
-				Name:         name,
-				Source:       source,
-				Alias:        alias,
-				DataType:     dataType,
-				ComputedExpr: computedExpr,
-				JsonColumn:   jsonCol,
+				Name:          name,
+				Source:        source,
+				Alias:         alias,
+				DataType:      dataType,
+				ComputedExpr:  computedExpr,
+				JsonColumn:    jsonCol,
+				PreTransforms: preTransforms,
+				Line:          sourceLine,
+				Column:        sourceColumn,
 			})
 		} else {
 			break
@@ -153,4 +175,40 @@ func (p *Parser) parseExtractFields(jsonCol string) []*ast.FieldDef {
 	}
 
 	return fields
+}
+
+func (p *Parser) parseStandaloneDerivedField() *ast.FieldDef {
+	line := p.curToken.Line
+	column := p.curToken.Column
+	left := p.parseDottedPath()
+
+	p.nextToken()
+	right := p.parseDottedPath()
+
+	alias := p.parseAlias(line)
+	dataType := ""
+	if p.isTypeKeyword(p.curToken.Type) {
+		dataType = p.parseDataType()
+	}
+
+	name := alias
+	if name == "" {
+		name = "_derived"
+	}
+
+	return &ast.FieldDef{
+		Name:     name,
+		Alias:    alias,
+		DataType: dataType,
+		ComputedExpr: &ast.BinaryExpr{
+			Left:     left,
+			Operator: "*",
+			Right:    right,
+			Line:     line,
+			Column:   column,
+		},
+		JsonColumn: "_derived",
+		Line:       line,
+		Column:     column,
+	}
 }
