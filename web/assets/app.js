@@ -118,6 +118,9 @@ function loadExample(name, updateHash = false) {
   exampleSelect.value = name in examples ? name : "simple-select";
   if (updateHash) history.replaceState(null, "", `#${exampleSelect.value}`);
   clearOutput();
+  if (exampleSelect.value === "semantic-error" && wasmReady) {
+    setTimeout(runTranspiler, 0);
+  }
 }
 
 function clearOutput() {
@@ -156,6 +159,9 @@ async function loadWasm() {
     wasmReady = true;
     runButton.disabled = false;
     runLabel.textContent = "Compile";
+    if (exampleSelect.value === "semantic-error") {
+      setTimeout(runTranspiler, 0);
+    }
   } catch (error) {
     runLabel.textContent = "WASM unavailable";
     diagnostic.textContent = `Could not load the transpiler: ${error.message}`;
