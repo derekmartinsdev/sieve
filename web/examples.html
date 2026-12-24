@@ -121,6 +121,41 @@ trade_position = trade /\ position -> trade.trade_id = position.trade_id
         mode overwrite</code></pre>
           <a class="text-button" href="./playground.html#join">Open example <span class="material-symbols-outlined">arrow_forward</span></a>
         </article>
+
+        <article class="example-card">
+          <div class="example-card-heading">
+            <span class="feature-icon"><span class="material-symbols-outlined">tune</span></span>
+            <div>
+              <h2>Transform pipes</h2>
+              <p>Chain casts and formatting operations.</p>
+            </div>
+          </div>
+          <pre><code>transform
+    clean_amount = raw_amount
+    | cast decimal(18,2)
+    | default(0) decimal(18,2)
+    | cast string
+    | replace(".", ",")
+    | prefix("R$")
+    | hash()</code></pre>
+          <a class="text-button" href="./playground.html#transform-pipes">Open example <span class="material-symbols-outlined">arrow_forward</span></a>
+        </article>
+
+        <article class="example-card">
+          <div class="example-card-heading">
+            <span class="feature-icon"><span class="material-symbols-outlined">bug_report</span></span>
+            <div>
+              <h2>Semantic error</h2>
+              <p>Catch an unknown derived field before Spark runs.</p>
+            </div>
+          </div>
+          <pre><code>extract
+    json explode message.perAcquisition array
+        quantity quantity string
+        quantity * missing_price
+            total decimal(18,2)</code></pre>
+          <a class="text-button" href="./playground.html#semantic-error">Break it <span class="material-symbols-outlined">arrow_forward</span></a>
+        </article>
       </section>
     </main>
 

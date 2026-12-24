@@ -24,6 +24,7 @@ func transpile(_ js.Value, args []js.Value) interface{} {
 
 	p := parser.New(args[0].String())
 	program := p.ParseProgram()
+	program.SourcePath = "playground.sieve"
 
 	if errs := p.Errors(); len(errs) > 0 {
 		return marshalResult(result{

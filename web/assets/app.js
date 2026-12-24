@@ -64,7 +64,40 @@ trade_position = trade /\\ position -> trade.trade_id = position.trade_id
         region us-east-1
         prefix trade_position
         format delta
-        mode overwrite`
+        mode overwrite`,
+  "transform-pipes": `payments
+    from s3
+        bucket finance
+        region us-east-1
+        prefix payments
+        format delta
+
+    extract
+        json select message
+            raw_amount raw_amount string
+
+    transform
+        clean_amount = raw_amount
+        | cast decimal(18,2)
+        | default(0) decimal(18,2)
+        | cast string
+        | replace(".", ",")
+        | prefix("R$")
+        | hash()
+
+    select
+        clean_amount string`,
+  "semantic-error": `sales_missing
+    from s3
+        bucket prd_tables
+        region us-east-1
+        prefix trade
+        format parquet
+
+    extract
+        json explode message.perAcquisition array
+            quantity quantity string
+            quantity * missing_price total decimal(18,2)`
 };
 
 const sourceEditor = document.getElementById("sourceEditor");
