@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#6750a4">
+    <title>Sieve — Playground</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;600;700&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@400,0" rel="stylesheet">
+    <link rel="stylesheet" href="./assets/styles.css">
+  </head>
+  <body>
+    <header class="top-app-bar">
+      <a class="brand" href="./" aria-label="Sieve home">
+        <span class="brand-mark">S</span>
+        <span>Sieve</span>
+      </a>
+      <nav class="top-nav" aria-label="Primary navigation">
+        <a class="nav-link" href="./">Home</a>
+        <a class="nav-link" href="./examples.html">Examples</a>
+        <a class="nav-link active" href="./playground.html">Playground</a>
+      </nav>
+      <a class="icon-button" href="https://github.com/derekmartinsdev/sieve" aria-label="View Sieve on GitHub" title="GitHub">
+        <span class="material-symbols-outlined">code</span>
+      </a>
+    </header>
+
+    <main class="playground-page">
+      <div class="playground-heading">
+        <div>
+          <span class="eyebrow">LIVE TRANSPILER</span>
+          <h1>Playground</h1>
+        </div>
+        <label class="select-field">
+          <span>Example</span>
+          <select id="exampleSelect" aria-label="Load an example">
+            <option value="simple-select">Simple selection</option>
+            <option value="explode">Nested arrays</option>
+            <option value="join">Join and transform</option>
+          </select>
+        </label>
+      </div>
+
+      <section class="editor-grid">
+        <article class="editor-panel">
+          <div class="panel-bar">
+            <div class="panel-title">
+              <span class="status-dot"></span>
+              <span>Sieve source</span>
+            </div>
+            <span class="panel-meta">.sieve</span>
+          </div>
+          <textarea id="sourceEditor" spellcheck="false" aria-label="Sieve source code"></textarea>
+          <div class="panel-actions">
+            <button class="button filled" id="runButton" type="button" disabled>
+              <span class="material-symbols-outlined">play_arrow</span>
+              <span id="runLabel">Loading WASM...</span>
+            </button>
+            <button class="button text" id="resetButton" type="button">
+              <span class="material-symbols-outlined">restart_alt</span>
+              Reset
+            </button>
+          </div>
+        </article>
+
+        <article class="editor-panel">
+          <div class="panel-bar">
+            <div class="panel-title">
+              <span class="python-mark">Py</span>
+              <span>Generated PySpark</span>
+            </div>
+            <div class="panel-tools">
+              <button class="icon-button" id="copyButton" type="button" title="Copy output" aria-label="Copy generated output">
+                <span class="material-symbols-outlined">content_copy</span>
+              </button>
+              <button class="icon-button" id="downloadButton" type="button" title="Download output" aria-label="Download generated Python">
+                <span class="material-symbols-outlined">download</span>
+              </button>
+            </div>
+          </div>
+          <pre class="output" id="output" aria-live="polite"><code class="muted">Generated PySpark will appear here.</code></pre>
+          <div class="diagnostic hidden" id="diagnostic" role="alert"></div>
+        </article>
+      </section>
+    </main>
+
+    <footer>
+      <span>Sieve DSL</span>
+      <span>Open source · MIT</span>
+    </footer>
+
+    <script src="./wasm_exec.js"></script>
+    <script src="./assets/app.js"></script>
+  </body>
+</html>

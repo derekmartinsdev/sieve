@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#6750a4">
+    <meta name="description" content="Sieve is a readable DSL that transpiles data pipelines into PySpark.">
+    <title>Sieve — Data pipelines, clearly expressed</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;600;700&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@400,0" rel="stylesheet">
+    <link rel="stylesheet" href="./assets/styles.css">
+  </head>
+  <body>
+    <header class="top-app-bar">
+      <a class="brand" href="./" aria-label="Sieve home">
+        <span class="brand-mark">S</span>
+        <span>Sieve</span>
+      </a>
+      <nav class="top-nav" aria-label="Primary navigation">
+        <a class="nav-link active" href="./">Home</a>
+        <a class="nav-link" href="./examples.html">Examples</a>
+        <a class="nav-link" href="./playground.html">Playground</a>
+      </nav>
+      <a class="icon-button" href="https://github.com/derekmartinsdev/sieve" aria-label="View Sieve on GitHub" title="GitHub">
+        <span class="material-symbols-outlined">code</span>
+      </a>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="hero-copy">
+          <span class="eyebrow">PYSPARK DSL</span>
+          <h1>Write data pipelines.<br><span>Keep the intent clear.</span></h1>
+          <p>Sieve turns readable pipeline definitions into executable PySpark code, directly in your browser.</p>
+          <div class="hero-actions">
+            <a class="button filled" href="./playground.html">
+              <span class="material-symbols-outlined">play_arrow</span>
+              Open playground
+            </a>
+            <a class="button tonal" href="./examples.html">
+              Browse examples
+              <span class="material-symbols-outlined">arrow_forward</span>
+            </a>
+          </div>
+        </div>
+        <div class="hero-code card-elevated" aria-label="Sieve code example">
+          <div class="window-bar"><span></span><span></span><span></span></div>
+          <pre><code><b>events</b>
+    <em>from</em> s3
+        bucket raw
+        prefix events
+        format delta
+
+    <em>extract</em>
+        json select message
+            event_id event_id <strong>string</strong>
+            event_date event_date <strong>date(YYYY-MM-DD)</strong>
+
+    <em>select</em>
+        event_id
+        event_date year</code></pre>
+        </div>
+      </section>
+
+      <section class="feature-grid" aria-label="Sieve features">
+        <article class="feature-card">
+          <span class="feature-icon"><span class="material-symbols-outlined">water_drop</span></span>
+          <h2>Readable syntax</h2>
+          <p>Describe sources, extraction, joins, transformations, and sinks without obscuring the pipeline.</p>
+        </article>
+        <article class="feature-card">
+          <span class="feature-icon"><span class="material-symbols-outlined">account_tree</span></span>
+          <h2>PySpark output</h2>
+          <p>Generate Spark code from a compact DSL for data engineering workflows.</p>
+        </article>
+        <article class="feature-card">
+          <span class="feature-icon"><span class="material-symbols-outlined">verified</span></span>
+          <h2>Semantic checks</h2>
+          <p>Catch parser and semantic problems before using the generated output.</p>
+        </article>
+      </section>
+    </main>
+
+    <footer>
+      <span>Sieve DSL</span>
+      <span>Open source · MIT</span>
+    </footer>
+  </body>
+</html>

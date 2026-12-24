@@ -2,6 +2,12 @@
 build:
 	go build -o transpiler ./cmd/transpiler/
 
+.PHONY: web
+web:
+	mkdir -p web
+	GOOS=js GOARCH=wasm go build -o web/sieve.wasm ./web/
+	cp "$$(go env GOROOT)/lib/wasm/wasm_exec.js" web/wasm_exec.js
+
 .PHONY: test
 test:
 	go test ./... -count=1

@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="290" viewBox="0 0 900 290" role="img" aria-label="Sieve missing field diagnostic">
+  <rect width="900" height="290" rx="18" fill="#1b1b1f"/>
+  <rect x="18" y="18" width="864" height="254" rx="12" fill="#242428"/>
+
+  <circle cx="46" cy="46" r="7" fill="#ff7b72"/>
+  <circle cx="70" cy="46" r="7" fill="#e3b341"/>
+  <circle cx="94" cy="46" r="7" fill="#72d5bd"/>
+  <text x="126" y="52" fill="#cac4d0" font-family="Arial, sans-serif" font-size="16">trade.sieve</text>
+
+  <text x="42" y="92" fill="#ff8a80" font-family="monospace" font-size="19" font-weight="700">error[E105]: field used in a derived expression was not extracted</text>
+  <text x="42" y="122" fill="#d0bcff" font-family="monospace" font-size="16"> --> trade.sieve:11:13</text>
+
+  <text x="42" y="158" fill="#79747e" font-family="monospace" font-size="16">   11 |</text>
+  <text x="96" y="158" fill="#e6e1e5" font-family="monospace" font-size="16">quantity * </text>
+  <text x="225" y="158" fill="#ff8a80" font-family="monospace" font-size="16" font-weight="700">missing_price</text>
+  <text x="382" y="158" fill="#e6e1e5" font-family="monospace" font-size="16"> total decimal(18,2)</text>
+
+  <text x="42" y="188" fill="#79747e" font-family="monospace" font-size="16">      |</text>
+  <text x="225" y="188" fill="#ff8a80" font-family="monospace" font-size="16">^^^^^^^^^^^^^</text>
+
+  <text x="42" y="224" fill="#79747e" font-family="monospace" font-size="16">      | hint:</text>
+  <text x="148" y="224" fill="#72d5bd" font-family="monospace" font-size="16">extract missing_price before the expression</text>
+</svg>

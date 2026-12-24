@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#6750a4">
+    <title>Sieve — Examples</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;600;700&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@400,0" rel="stylesheet">
+    <link rel="stylesheet" href="./assets/styles.css">
+  </head>
+  <body>
+    <header class="top-app-bar">
+      <a class="brand" href="./" aria-label="Sieve home">
+        <span class="brand-mark">S</span>
+        <span>Sieve</span>
+      </a>
+      <nav class="top-nav" aria-label="Primary navigation">
+        <a class="nav-link" href="./">Home</a>
+        <a class="nav-link active" href="./examples.html">Examples</a>
+        <a class="nav-link" href="./playground.html">Playground</a>
+      </nav>
+      <a class="icon-button" href="https://github.com/derekmartinsdev/sieve" aria-label="View Sieve on GitHub" title="GitHub">
+        <span class="material-symbols-outlined">code</span>
+      </a>
+    </header>
+
+    <main class="examples-page">
+      <div class="page-heading">
+        <span class="eyebrow">LEARN BY EXAMPLE</span>
+        <h1>Pipeline recipes</h1>
+        <p>Start with a focused pattern, then open it in the playground.</p>
+      </div>
+
+      <section class="example-grid">
+        <article class="example-card">
+          <div class="example-card-heading">
+            <span class="feature-icon"><span class="material-symbols-outlined">filter_alt</span></span>
+            <div>
+              <h2>Simple selection</h2>
+              <p>Load a Delta table and select typed fields.</p>
+            </div>
+          </div>
+          <pre><code>events
+    from s3
+        bucket raw
+        prefix events
+        format delta
+
+    extract
+        json select message
+            event_id event_id string
+            value value decimal(18,2)</code></pre>
+          <a class="text-button" href="./playground.html#simple-select">Open example <span class="material-symbols-outlined">arrow_forward</span></a>
+        </article>
+
+        <article class="example-card">
+          <div class="example-card-heading">
+            <span class="feature-icon"><span class="material-symbols-outlined">explode</span></span>
+            <div>
+              <h2>Nested arrays</h2>
+              <p>Explode JSON arrays into rows.</p>
+            </div>
+          </div>
+          <pre><code>orders
+    from s3
+        bucket raw
+        prefix orders
+        format delta
+
+    extract
+        json explode message.items array
+            sku sku string
+            quantity quantity bigint
+            price price decimal(18,2)</code></pre>
+          <a class="text-button" href="./playground.html#explode">Open example <span class="material-symbols-outlined">arrow_forward</span></a>
+        </article>
+
+        <article class="example-card wide">
+          <div class="example-card-heading">
+            <span class="feature-icon"><span class="material-symbols-outlined">join_inner</span></span>
+            <div>
+              <h2>Join and transform</h2>
+              <p>Combine tables, derive fields, and write an enriched output.</p>
+            </div>
+          </div>
+          <pre><code>trade
+    from s3
+        bucket raw
+        prefix trade
+        format delta
+
+    extract
+        json select message
+            tradeId trade_id bigint
+            party.name party_name string
+
+position
+    from s3
+        bucket raw
+        prefix position
+        format delta
+
+    extract
+        json select message
+            tradeId trade_id bigint
+            positionDate position_date date(YYYY-MM-DD)
+
+trade_position = trade /\ position -> trade.trade_id = position.trade_id
+    select
+        trade.trade_id trade_id
+        trade.party_name party_name
+        position.position_date position_date
+
+    to s3
+        bucket processed
+        prefix trade_position
+        format delta
+        mode overwrite</code></pre>
+          <a class="text-button" href="./playground.html#join">Open example <span class="material-symbols-outlined">arrow_forward</span></a>
+        </article>
+      </section>
+    </main>
+
+    <footer>
+      <span>Sieve DSL</span>
+      <span>Open source · MIT</span>
+    </footer>
+  </body>
+</html>
