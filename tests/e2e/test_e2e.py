@@ -1,6 +1,8 @@
 import hashlib
-import json
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, datetime
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -17,6 +19,14 @@ def spark():
     spark = (
         SparkSession.builder.appName("sieve-e2e")
         .master("local[1]")
+        .config("spark.driver.memory", "512m")
+        .config("spark.memory.fraction", "0.2")
+        .config("spark.memory.storageFraction", "0")
+        .config("spark.sql.shuffle.partitions", "1")
+        .config("spark.default.parallelism", "1")
+        .config("spark.sql.files.minPartitionNum", "1")
+        .config("spark.sql.files.maxPartitionBytes", "1048576")
+        .config("spark.ui.enabled", "false")
         .config("spark.sql.extensions", "io.delta.sql.DeltaSparkSessionExtension")
         .config("spark.sql.catalog.spark_catalog", "org.apache.spark.sql.delta.catalog.DeltaCatalog")
         .getOrCreate()
@@ -41,7 +51,7 @@ def prepared_data(spark):
     return DATA_DIR
 
 
-def run_sieve(pipeline_name, result_df_name):
+def run_sieve(pipeline_name, result_df_name, spark):
     pipeline = PIPELINES_DIR / pipeline_name
     output = DATA_DIR / f"{pipeline.stem}.py"
 
@@ -56,44 +66,41 @@ def run_sieve(pipeline_name, result_df_name):
     source = source.replace("s3a://prd_tables/", str(DATA_DIR) + "/")
     source = source.replace(
         'SparkSession.builder.appName("job").getOrCreate()',
-        'SparkSession.builder.appName("job")'
-        '.config("spark.sql.extensions", "io.delta.sql.DeltaSparkSessionExtension")'
-        '.config("spark.sql.catalog.spark_catalog", "org.apache.spark.sql.delta.catalog.DeltaCatalog")'
-        '.getOrCreate()',
-    )
-    source += (
-        "\nimport json\n"
-        "print('E2E_RESULT_START')\n"
-        f"print(json.dumps({{'schema': {result_df_name}.schema.json(), "
-        f"'rows': [r.asDict(recursive=True) for r in {result_df_name}.collect()]}}, default=str))\n"
-        "print('E2E_RESULT_END')\n"
+        'SparkSession.builder.getOrCreate()',
     )
     output.write_text(source)
 
-    completed = subprocess.run(
-        ["python3", str(output)],
-        check=False,
-        capture_output=True,
-        text=True,
-    )
-    if completed.returncode != 0:
-        pytest.fail(
-            f"{pipeline_name} failed:\nSTDOUT:\n{completed.stdout}\nSTDERR:\n{completed.stderr}"
-        )
+    namespace = {"SparkSession": SparkSession}
+    exec(compile(source, str(output), "exec"), namespace)
 
-    marker = "E2E_RESULT_START"
-    if marker not in completed.stdout:
-        pytest.fail(f"{pipeline_name} did not emit a result:\n{completed.stdout}\n{completed.stderr}")
-    payload = completed.stdout.split(marker, 1)[1].split("E2E_RESULT_END", 1)[0].strip()
-    return json.loads(payload)
+    dataframe = namespace[result_df_name]
+    rows = [normalize_row(row.asDict(recursive=True)) for row in dataframe.collect()]
+    return {
+        "schema": dataframe.schema.json(),
+        "rows": rows,
+    }
 
 
 def rows_by(result, key):
     return {str(row[key]): row for row in result["rows"]}
 
 
-def test_json_select_cast_alias():
-    result = run_sieve("01_select_cast.sieve", "df_position_select")
+def normalize_row(value):
+    if isinstance(value, Decimal):
+        return format(value, "f")
+    if isinstance(value, datetime):
+        return value.isoformat()
+    if isinstance(value, date):
+        return value.isoformat()
+    if isinstance(value, dict):
+        return {key: normalize_row(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [normalize_row(item) for item in value]
+    return value
+
+
+def verify_json_select_cast_alias(spark):
+    result = run_sieve("01_select_cast.sieve", "df_position_select", spark)
 
     assert set(result["rows"][0]) == {
         "client_name",
@@ -113,8 +120,8 @@ def test_json_select_cast_alias():
     assert by_id["1002"]["market_value"] == "900.10"
 
 
-def test_json_explode_keeps_root_trade_id():
-    result = run_sieve("02_explode.sieve", "df_trade_explode")
+def verify_json_explode_keeps_root_trade_id(spark):
+    result = run_sieve("02_explode.sieve", "df_trade_explode", spark)
 
     assert "trade_id" in result["rows"][0]
     rows_101 = [row for row in result["rows"] if str(row["trade_id"]) == "101"]
@@ -122,9 +129,9 @@ def test_json_explode_keeps_root_trade_id():
     assert {row["total"] for row in rows_101} == {"126.00", "7.00"}, rows_101
 
 
-def test_inner_and_left_join_computed_column():
-    inner = run_sieve("03_join_computed.sieve", "df_inner_joined")
-    left = run_sieve("03_join_computed.sieve", "df_left_joined")
+def verify_inner_and_left_join_computed_column(spark):
+    inner = run_sieve("03_join_computed.sieve", "df_inner_joined", spark)
+    left = run_sieve("03_join_computed.sieve", "df_left_joined", spark)
 
     assert len(inner["rows"]) == 2
     by_trade = {str(row["trade_id"]): row for row in inner["rows"]}
@@ -138,31 +145,22 @@ def test_inner_and_left_join_computed_column():
     assert left_by_trade["104"]["total"] is None
 
 
-def test_transform_chain_and_delta_sink_partition():
-    result = run_sieve("04_transform_sink.sieve", "df_transform_sink")
+def verify_transform_chain_and_delta_sink_partition(spark):
+    result = run_sieve("04_transform_sink.sieve", "df_transform_sink", spark)
 
     by_category = {row["category"]: row for row in result["rows"]}
     assert hashlib.sha256("R$12,34".encode()).hexdigest() == by_category["A"]["normalized"]
     assert hashlib.sha256("R$0,00".encode()).hexdigest() == by_category["B"]["normalized"]
     assert hashlib.sha256("R$7,00".encode()).hexdigest() == by_category["C"]["normalized"]
 
-    spark = (
-        SparkSession.builder.appName("sieve-e2e-read")
-        .master("local[1]")
-        .config("spark.sql.extensions", "io.delta.sql.DeltaSparkSessionExtension")
-        .config("spark.sql.catalog.spark_catalog", "org.apache.spark.sql.delta.catalog.DeltaCatalog")
-        .getOrCreate()
-    )
     output = spark.read.format("delta").load(str(DATA_DIR / "transform_output"))
     assert set(output.columns) == {"category", "normalized"}
     assert len(output.collect()) == 3
     assert output.select("category").distinct().count() == 3
     assert (DATA_DIR / "transform_output" / "category=A").exists()
-    spark.stop()
 
-
-def test_derived_casts_real_rows_and_schema():
-    result = run_sieve("05_derived_casts.sieve", "df_position_derived")
+def verify_derived_casts_real_rows_and_schema(spark):
+    result = run_sieve("05_derived_casts.sieve", "df_position_derived", spark)
 
     assert len(result["rows"]) == 3
     assert "decimal(18,2)" in result["schema"].lower()
@@ -172,6 +170,21 @@ def test_derived_casts_real_rows_and_schema():
     assert by_trade["101"]["quantity"] == "12.0000"
     assert by_trade["101"]["price"] == "10.5000"
     assert by_trade["101"]["total"] == "126.00"
+
+
+def test_spark_pipeline_steps_run_concurrently(spark):
+    checks = (
+        verify_json_select_cast_alias,
+        verify_json_explode_keeps_root_trade_id,
+        verify_inner_and_left_join_computed_column,
+        verify_transform_chain_and_delta_sink_partition,
+        verify_derived_casts_real_rows_and_schema,
+    )
+
+    with ThreadPoolExecutor(max_workers=len(checks)) as executor:
+        futures = [executor.submit(check, spark) for check in checks]
+        for future in futures:
+            future.result()
 
 
 def test_missing_extracted_field_cli_returns_e105():

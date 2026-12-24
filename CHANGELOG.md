@@ -23,6 +23,9 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Explode schemas preserve extracted field types.
 - Explode output preserves root JSON fields alongside exploded rows.
 - Join code generation starts from the declared left DataFrame.
+- E2E Spark pipelines share one `512 MB` session with one processing partition.
+- Delta, storage, and Spark dependencies are cached in the E2E image.
+- E2E pipelines can run in parallel within the shared Spark session.
 
 ## [0.1.1] - 2026-12-23
 
