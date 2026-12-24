@@ -1,0 +1,3 @@
+{"tradeId":101,"message":"{\"party\":{\"name\":\"Alice Party\",\"id\":\"2001\",\"document\":\"party-a\"},\"tradeId\":101,\"perAcquisition\":[{\"reference\":\"INV-1\",\"quantity\":\"12\",\"price\":\"10.50\",\"taxes\":\"5.25\"},{\"reference\":\"INV-2\",\"quantity\":\"2\",\"price\":\"3.50\",\"taxes\":\"1.00\"}]}"}
+{"tradeId":102,"message":"{\"party\":{\"name\":\"Bob Party\",\"id\":\"2002\",\"document\":\"party-b\"},\"tradeId\":102,\"perAcquisition\":[{\"reference\":\"INV-3\",\"quantity\":\"5\",\"price\":\"20.00\",\"taxes\":null}]}"}
+{"tradeId":104,"message":"{\"party\":{\"name\":\"Dave Party\",\"id\":\"2004\",\"document\":\"party-d\"},\"tradeId\":104,\"perAcquisition\":[{\"reference\":\"INV-4\",\"quantity\":\"7\",\"price\":\"4.00\",\"taxes\":\"2.00\"}]}"}

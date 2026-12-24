@@ -29,6 +29,8 @@ All notable changes to the DuckDB DeltaLake Spark Transpiler.
 - **BinaryExpr AST node**: type-safe computed expressions (Left, Operator, Right).
 - **CLI flags**: `-o output.py`, `--version`, stdin support.
 - **io.Writer output**: codegen accepts `io.Writer` for flexible output targets.
+- **PySpark E2E suite** (`tests/e2e/`): Dockerized Spark 3.5.1/PySpark execution with Delta and Parquet fixtures covering JSON casts, nested array explode with root fields, inner/left joins with computed columns, and transform/sink partitioning.
+- **Makefile E2E target**: `make e2e` builds the E2E Docker image and runs the pytest suite.
 - **ADR-003**: window functions and temporal computations (Proposed).
 - **Canonical examples**: 4 AI-First reference examples (rolling windows, deduplication, lag/lead, pipeline orchestration).
 

@@ -88,3 +88,8 @@ quality-gate:
 .PHONY: clean
 clean:
 	rm -f transpiler coverage.out coverage.html
+
+.PHONY: e2e
+e2e:
+	docker build -f tests/e2e/Dockerfile -t sieve-e2e .
+	docker run --rm sieve-e2e
