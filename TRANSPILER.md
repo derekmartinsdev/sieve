@@ -70,6 +70,14 @@ Walks the AST to verify correctness:
 - **Duplicate detection**: flags duplicate field aliases in select clauses
 - **Source existence**: ensures all referenced tables (including chained sources like `perAcquisition.taxes`) are defined
 
+For field derivation, the semantic context is explicit:
+- Extraction adds fields and aliases to the current scope.
+- A pre-cast changes the effective source type.
+- A derived field may reference only fields already in scope.
+- A derived field alias is added to scope only after it is created.
+- An expression result must have a valid supported type.
+- After joins, names must be qualified by their source origin.
+
 Outputs a `SemanticContext` containing resolved symbol tables and type information.
 
 #### Pipeline Processor

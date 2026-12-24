@@ -30,7 +30,14 @@ func generateSelect(w io.Writer, varName string, sel *ast.SelectStmt) error {
 			expr = fmt.Sprintf("F.%s(F.col(%q))", f.Function, f.Name)
 		}
 		if f.DataType != "" {
-			expr += fmt.Sprintf(".cast(%q)", f.DataType)
+			if strings.HasPrefix(f.DataType, "date(") {
+				format := strings.TrimSuffix(strings.TrimPrefix(f.DataType, "date("), ")")
+				format = strings.ReplaceAll(format, "YYYY", "yyyy")
+				format = strings.ReplaceAll(format, "DD", "dd")
+				expr = fmt.Sprintf("F.to_date(%s, %q)", expr, format)
+			} else {
+				expr += fmt.Sprintf(".cast(%q)", f.DataType)
+			}
 		}
 		alias := f.Name
 		if f.Alias != "" {
@@ -51,6 +58,7 @@ func generateJoin(w io.Writer, varName string, join *ast.Join) error {
 		joinType = join.JoinType
 	}
 	rightDF := "df_" + join.Right
+	leftDF := "df_" + join.Left
 	leftAlias := join.LeftAlias
 	if leftAlias == "" {
 		leftAlias = join.Left
@@ -78,7 +86,7 @@ func generateJoin(w io.Writer, varName string, join *ast.Join) error {
 	}
 
 	_, err := fmt.Fprintf(w, "%s = %s.alias(%q).join(%s.alias(%q), %s, %q)\n",
-		varName, varName, leftAlias, rightDF, rightAlias, condition, joinType)
+		varName, leftDF, leftAlias, rightDF, rightAlias, condition, joinType)
 	if err != nil {
 		return err
 	}

@@ -153,6 +153,98 @@ func TestGenerateExplodeFromJson(t *testing.T) {
 	if !strings.Contains(out, "F.explode") {
 		t.Error("output missing explode call")
 	}
+	if !strings.Contains(out, "array<struct<item_id:string>>") {
+		t.Errorf("output missing explode field schema array<struct<...>>, got:\n%s", out)
+	}
+	if strings.Contains(out, "array<string>") {
+		t.Errorf("explode schema must use fields, not array<string>:\n%s", out)
+	}
+}
+
+func TestGenerateDateDslUsesPySparkDateFormat(t *testing.T) {
+	prog := &ast.Program{
+		Statements: []ast.Statement{
+			&ast.Section{
+				Name: "dates",
+				Source: &ast.Source{
+					From:   "s3",
+					Bucket: "data",
+					Prefix: "dates",
+					Format: "delta",
+				},
+				Extracts: []*ast.Extract{
+					{
+						JsonSelect: &ast.JsonSelect{
+							Path: "message",
+							Fields: []*ast.FieldDef{
+								{
+									Name:       "positionDate",
+									Alias:      "position_date",
+									Source:     "positionDate",
+									DataType:   "date(YYYY-MM-DD)",
+									JsonColumn: "message",
+								},
+							},
+						},
+					},
+				},
+			},
+		},
+	}
+
+	out := generateTest(prog)
+
+	if !strings.Contains(out, `F.to_date(`) {
+		t.Errorf("date DSL did not generate F.to_date, got:\n%s", out)
+	}
+	if !strings.Contains(out, `"yyyy-MM-dd"`) {
+		t.Errorf("date DSL did not convert YYYY-MM-DD to PySpark format, got:\n%s", out)
+	}
+}
+
+func TestGenerateJoinUsesLeftDataFrame(t *testing.T) {
+	prog := &ast.Program{
+		Statements: []ast.Statement{
+			&ast.Section{
+				Name: "trade_join",
+				Source: &ast.Source{
+					From:   "s3",
+					Bucket: "data",
+					Prefix: "trades",
+					Format: "delta",
+				},
+			},
+			&ast.Section{
+				Name: "position_join",
+				Source: &ast.Source{
+					From:   "s3",
+					Bucket: "data",
+					Prefix: "positions",
+					Format: "parquet",
+				},
+			},
+			&ast.Section{
+				Name: "joined",
+				Joins: []*ast.Join{
+					{
+						Left:  "trade_join",
+						Right: "position_join",
+						Condition: &ast.JoinCondition{
+							LeftRefs:  []string{"trade_join.trade_id"},
+							RightRefs: []string{"position_join.trade_id"},
+						},
+						JoinType: "inner",
+					},
+				},
+			},
+		},
+	}
+
+	out := generateTest(prog)
+
+	if !strings.Contains(out, `df_joined = df_trade_join.alias("trade_join").join(df_position_join.alias("position_join")`) {
+		t.Errorf("join did not use df_<join.Left> on the left, got:\n%s", out)
+	}
 }
 
 func TestGenerateTransformChainsWithColumn(t *testing.T) {
@@ -213,4 +305,236 @@ func TestGenerateSinkWriteFormatMode(t *testing.T) {
 	if !strings.Contains(out, ".write.format(\"delta\").mode(\"overwrite\").save(\"s3a://output/processed\")") {
 		t.Errorf("output missing write.format.mode.save pattern\ngot:\n%s", out)
 	}
+}
+
+func TestValidateMissingExtractedField(t *testing.T) {
+	prog := &ast.Program{
+		Statements: []ast.Statement{
+			&ast.Section{
+				Name: "_derived",
+				Extracts: []*ast.Extract{{
+					JsonSelect: &ast.JsonSelect{Fields: []*ast.FieldDef{{
+						Name:     "total",
+						Alias:    "total",
+						DataType: "decimal(18,2)",
+						ComputedExpr: &ast.BinaryExpr{
+							Left:     "quantity",
+							Operator: "*",
+							Right:    "price",
+							Line:     1,
+							Column:   1,
+						},
+						Line:   1,
+						Column: 1,
+					}}},
+				}},
+			},
+		},
+	}
+
+	diagnostics := ValidateProgram(prog)
+	found := false
+	for _, diagnostic := range diagnostics {
+		if diagnostic.Code == "E105" && strings.Contains(diagnostic.String(), "quantity") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("expected E105 diagnostics, got %+v", diagnostics)
+	}
+}
+
+func TestValidateIncompatibleStringOperands(t *testing.T) {
+	prog := &ast.Program{
+		Statements: []ast.Statement{
+			&ast.Section{
+				Name: "sales",
+				Extracts: []*ast.Extract{{
+					JsonSelect: &ast.JsonSelect{Fields: []*ast.FieldDef{
+						{Name: "quantity", Alias: "quantity", DataType: "string"},
+						{Name: "price", Alias: "price", DataType: "string"},
+						{
+							Name:     "total",
+							Alias:    "total",
+							DataType: "decimal(18,2)",
+							ComputedExpr: &ast.BinaryExpr{
+								Left:     "quantity",
+								Operator: "*",
+								Right:    "price",
+							},
+						},
+					}},
+				}},
+			},
+		},
+	}
+
+	diagnostics := ValidateProgram(prog)
+	found := false
+	for _, diagnostic := range diagnostics {
+		if diagnostic.Code == "W201" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("expected W201 warning, got %+v", diagnostics)
+	}
+}
+
+func TestGenerateRejectsInvalidDerivedField(t *testing.T) {
+	prog := &ast.Program{
+		Statements: []ast.Statement{
+			&ast.Section{
+				Name: "sales",
+				Extracts: []*ast.Extract{{
+					JsonSelect: &ast.JsonSelect{Fields: []*ast.FieldDef{{
+						Name:     "total",
+						Alias:    "total",
+						DataType: "decimal(18,2)",
+						ComputedExpr: &ast.BinaryExpr{
+							Left:     "missing",
+							Operator: "*",
+							Right:    "also_missing",
+						},
+					}}},
+				}},
+			},
+		},
+	}
+
+	var output strings.Builder
+	err := Generate(&output, prog)
+	if err == nil {
+		t.Fatal("expected invalid derived field to be rejected")
+	}
+	if output.Len() != 0 {
+		t.Fatalf("invalid program emitted output: %q", output.String())
+	}
+}
+
+func TestValidateDuplicateDerivedAlias(t *testing.T) {
+	prog := &ast.Program{
+		Statements: []ast.Statement{
+			&ast.Section{
+				Name: "sales",
+				Extracts: []*ast.Extract{{
+					JsonSelect: &ast.JsonSelect{Fields: []*ast.FieldDef{
+						{Name: "quantity", Alias: "quantity", DataType: "decimal(18,2)"},
+						{Name: "total", Alias: "total", DataType: "decimal(18,2)"},
+						{
+							Name:     "total",
+							Alias:    "total",
+							DataType: "decimal(18,2)",
+							ComputedExpr: &ast.BinaryExpr{
+								Left:     "quantity",
+								Operator: "*",
+								Right:    "quantity",
+							},
+						},
+					}},
+				}},
+			},
+		},
+	}
+
+	diagnostics := ValidateProgram(prog)
+	if !hasDiagnosticCode(diagnostics, "E106") {
+		t.Fatalf("expected E106 diagnostic, got %+v", diagnostics)
+	}
+}
+
+func TestValidateDerivedFieldUsesFieldDefinedLater(t *testing.T) {
+	prog := &ast.Program{
+		Statements: []ast.Statement{
+			&ast.Section{
+				Name: "sales",
+				Extracts: []*ast.Extract{{
+					JsonSelect: &ast.JsonSelect{Fields: []*ast.FieldDef{
+						{
+							Name:     "subtotal",
+							Alias:    "subtotal",
+							DataType: "decimal(18,2)",
+							ComputedExpr: &ast.BinaryExpr{
+								Left:     "quantity",
+								Operator: "*",
+								Right:    "price",
+							},
+						},
+						{Name: "quantity", Alias: "quantity", DataType: "decimal(18,2)"},
+						{Name: "price", Alias: "price", DataType: "decimal(18,2)"},
+					}},
+				}},
+			},
+		},
+	}
+
+	diagnostics := ValidateProgram(prog)
+	if !hasDiagnosticCode(diagnostics, "E107") {
+		t.Fatalf("expected E107 diagnostic, got %+v", diagnostics)
+	}
+}
+
+func TestValidateInvalidDerivedResultType(t *testing.T) {
+	prog := &ast.Program{
+		Statements: []ast.Statement{
+			&ast.Section{
+				Name: "sales",
+				Extracts: []*ast.Extract{{
+					JsonSelect: &ast.JsonSelect{Fields: []*ast.FieldDef{
+						{Name: "quantity", Alias: "quantity", DataType: "decimal(18,2)"},
+						{Name: "price", Alias: "price", DataType: "decimal(18,2)"},
+						{
+							Name:     "total",
+							Alias:    "total",
+							DataType: "not-a-type",
+							ComputedExpr: &ast.BinaryExpr{
+								Left:     "quantity",
+								Operator: "*",
+								Right:    "price",
+							},
+						},
+					}},
+				}},
+			},
+		},
+	}
+
+	diagnostics := ValidateProgram(prog)
+	if !hasDiagnosticCode(diagnostics, "E108") {
+		t.Fatalf("expected E108 diagnostic, got %+v", diagnostics)
+	}
+}
+
+func TestValidateRedundantPreCast(t *testing.T) {
+	prog := &ast.Program{
+		Statements: []ast.Statement{
+			&ast.Section{
+				Name: "sales",
+				Extracts: []*ast.Extract{{
+					JsonSelect: &ast.JsonSelect{Fields: []*ast.FieldDef{{
+						Name:     "quantity",
+						Alias:    "quantity",
+						DataType: "decimal(18,2)",
+						PreTransforms: []ast.TransformStep{
+							{Type: "cast", Args: []string{"decimal(18,2)"}},
+						},
+					}}},
+				}},
+			},
+		},
+	}
+
+	diagnostics := ValidateProgram(prog)
+	if !hasDiagnosticCode(diagnostics, "W202") {
+		t.Fatalf("expected W202 diagnostic, got %+v", diagnostics)
+	}
+}
+
+func hasDiagnosticCode(diagnostics []Diagnostic, code string) bool {
+	for _, diagnostic := range diagnostics {
+		if diagnostic.Code == code {
+			return true
+		}
+	}
+	return false
 }

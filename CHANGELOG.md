@@ -7,6 +7,23 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-24
+
+### Added
+
+- Derived expression validation with explicit semantic context.
+- Stable diagnostics `E105`, `E106`, `E107`, `E108`, `W201`, and `W202`.
+- Pre-expression casts and final derived result casts.
+- Documentation for derivation grammar and diagnostic catalog.
+- Positive, negative, chained, and E2E derived-expression fixtures.
+
+### Fixed
+
+- Date DSL fields generate valid PySpark `to_date` expressions.
+- Explode schemas preserve extracted field types.
+- Explode output preserves root JSON fields alongside exploded rows.
+- Join code generation starts from the declared left DataFrame.
+
 ## [0.1.1] - 2026-12-23
 
 ### Added

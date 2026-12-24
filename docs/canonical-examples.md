@@ -114,3 +114,73 @@ When instructing an AI to implement new features:
 3. The AI must match the exact PySpark code generation pattern
 
 These examples form the canonical test suite for `parser_test.go` and `codegen_test.go`.
+
+## Example 5: Derived fields with source casts
+
+### Positive: JSON extraction with casts
+
+```text
+extract json message.items:
+    quantity quantity string
+        | cast decimal(18,4)
+    price price string
+        | cast decimal(18,4)
+    quantity * price total decimal(18,2)
+
+select
+    total
+```
+
+This expression is valid because `quantity` and `price` are extracted first. The casts apply before multiplication, and the result is cast to `decimal(18,2)`.
+
+### Positive: minimum derivation
+
+```text
+extract json message.items:
+    quantity quantity decimal(18,4)
+    price price decimal(18,4)
+    quantity * price total decimal(18,2)
+
+select
+    total
+```
+
+### Negative: missing extracted fields
+
+```text
+quantity * price total decimal(18,2)
+```
+
+```text
+error[E105]: field used in a derived expression was not extracted
+ --> example.transform.sieve:1:1
+  |
+1 | quantity * price total decimal(18,2)
+  | ^^^^^^^^
+  |
+  | field `quantity` is not defined in the current extraction scope
+  | hint: extract it before the expression:
+  |       quantity quantity decimal(18,4)
+```
+
+### Negative: incompatible extracted types
+
+```text
+extract json message.items:
+    quantity quantity string
+    price price string
+    quantity * price total decimal(18,2)
+```
+
+```text
+warning[W201]: derived expression uses incompatible source types
+ --> example.transform.sieve:4:5
+  |
+4 | quantity * price total decimal(18,2)
+  | ^^^^^^^^^^^^^^^
+  |
+  | `quantity` and `price` are string fields
+  | hint: cast both fields before the multiplication:
+  |       quantity quantity decimal(18,4)
+  |       price price decimal(18,4)
+```

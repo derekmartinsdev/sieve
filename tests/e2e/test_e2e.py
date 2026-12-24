@@ -103,7 +103,7 @@ def test_json_select_cast_alias():
         "position_id",
     }
     assert "decimal(18,2)" in result["schema"].lower()
-    assert "bigint" in result["schema"].lower()
+    assert "bigint" in result["schema"].lower() or '"type":"long"' in result["schema"].lower()
     assert "date" in result["schema"].lower()
 
     by_id = {str(row["client_id"]): row for row in result["rows"]}
@@ -117,16 +117,16 @@ def test_json_explode_keeps_root_trade_id():
     result = run_sieve("02_explode.sieve", "df_trade_explode")
 
     assert "trade_id" in result["rows"][0]
-    by_trade = rows_by(result, "trade_id")
-    assert by_trade["101"]["reference"] == "INV-1"
-    assert by_trade["101"]["total"] == "126.00"
+    rows_101 = [row for row in result["rows"] if str(row["trade_id"]) == "101"]
+    assert {row["reference"] for row in rows_101} == {"INV-1", "INV-2"}
+    assert {row["total"] for row in rows_101} == {"126.00", "7.00"}, rows_101
 
 
 def test_inner_and_left_join_computed_column():
     inner = run_sieve("03_join_computed.sieve", "df_inner_joined")
     left = run_sieve("03_join_computed.sieve", "df_left_joined")
 
-    assert len(inner["rows"]) == 3
+    assert len(inner["rows"]) == 2
     by_trade = {str(row["trade_id"]): row for row in inner["rows"]}
     assert by_trade["101"]["party_name"] == "Alice Party"
     assert by_trade["101"]["total"] == "126.00"
@@ -159,3 +159,42 @@ def test_transform_chain_and_delta_sink_partition():
     assert output.select("category").distinct().count() == 3
     assert (DATA_DIR / "transform_output" / "category=A").exists()
     spark.stop()
+
+
+def test_derived_casts_real_rows_and_schema():
+    result = run_sieve("05_derived_casts.sieve", "df_position_derived")
+
+    assert len(result["rows"]) == 3
+    assert "decimal(18,2)" in result["schema"].lower()
+    assert "decimal(18,4)" in result["schema"].lower()
+
+    by_trade = {str(row["trade_id"]): row for row in result["rows"]}
+    assert by_trade["101"]["quantity"] == "12.0000"
+    assert by_trade["101"]["price"] == "10.5000"
+    assert by_trade["101"]["total"] == "126.00"
+
+
+def test_missing_extracted_field_cli_returns_e105():
+    completed = subprocess.run(
+        ["sieve", "-o", str(DATA_DIR / "06_missing_extracted_field.py"),
+         str(PIPELINES_DIR / "06_missing_extracted_field.sieve")],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+
+    assert completed.returncode != 0
+    assert "E105" in completed.stderr
+
+
+def test_string_string_derivation_cli_returns_warning():
+    completed = subprocess.run(
+        ["sieve", "-o", str(DATA_DIR / "07_string_string_derivation.py"),
+         str(PIPELINES_DIR / "07_string_string_derivation.sieve")],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+
+    assert completed.returncode == 0
+    assert "W201" in completed.stderr
